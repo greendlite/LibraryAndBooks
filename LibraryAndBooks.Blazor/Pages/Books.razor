@@ -1,0 +1,469 @@
+﻿@page "/books"
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0"><i class="bi bi-book me-2"></i>Управление книгами</h2>
+        <div>
+            <button class="btn btn-success" @onclick="() => ShowAddModal = true">
+                <i class="bi bi-plus-circle me-1"></i>Добавить книгу
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @ErrorMessage
+            <button type="button" class="btn-close" @onclick="() => ErrorMessage = null"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @SuccessMessage
+            <button type="button" class="btn-close" @onclick="() => SuccessMessage = null"></button>
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Загрузка...</span>
+            </div>
+            <p class="mt-2">Загрузка данных...</p>
+        </div>
+    }
+    else if (books == null || !books.Any())
+    {
+        <div class="card text-center">
+            <div class="card-body py-5">
+                <i class="bi bi-book text-muted" style="font-size: 3rem;"></i>
+                <h5 class="card-title mt-3">Книги не найдены</h5>
+                <p class="card-text">Нажмите кнопку "Добавить книгу" чтобы создать первую запись.</p>
+                <button class="btn btn-primary" @onclick="() => ShowAddModal = true">
+                    <i class="bi bi-plus-circle me-1"></i>Добавить книгу
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead class="table-light">
+                            <tr>
+                                <th><i class="bi bi-hash me-1"></i>ID</th>
+                                <th><i class="bi bi-book me-1"></i>Название книги</th>
+                                <th><i class="bi bi-person me-1"></i>Автор</th>
+                                <th><i class="bi bi-calendar me-1"></i>Дата публикации</th>
+                                <th><i class="bi bi-building me-1"></i>Библиотека</th>
+                                <th class="text-center"><i class="bi bi-gear me-1"></i>Действия</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var book in books)
+                            {
+                                <tr>
+                                    <td class="fw-bold">#@book.Id</td>
+                                    <td>
+                                        <div class="fw-semibold">@book.Name</div>
+                                    </td>
+                                    <td>
+                                        @book.LastnameAuthor @book.NameAuthor
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info">@book.DatePublication.ToString("dd.MM.yyyy")</span>
+                                    </td>
+                                    <td>
+                                        @if (libraries != null)
+                                        {
+                                            var library = libraries.FirstOrDefault(l => l.Id == book.LibraryId);
+                                            if (library != null)
+                                            {
+                                                <span class="badge bg-secondary">@library.Name</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-warning">Не указана</span>
+                                            }
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="d-flex justify-content-center gap-2">
+                                            <button class="btn btn-sm btn-outline-primary"
+                                                    @onclick="() => OpenEditModal(book)"
+                                                    title="Редактировать">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button class="btn btn-sm btn-outline-danger"
+                                                    @onclick="() => ConfirmDelete(book)"
+                                                    title="Удалить">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="mt-3 text-muted small">
+                    <i class="bi bi-info-circle me-1"></i>Всего книг: @books.Count
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Модальное окно добавления -->
+@if (ShowAddModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Добавить книгу</h5>
+                    <button type="button" class="btn-close" @onclick="() => ShowAddModal = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Название книги *</label>
+                        <input type="text" class="form-control" @bind="newBook.Name" />
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Фамилия автора *</label>
+                            <input type="text" class="form-control" @bind="newBook.LastnameAuthor" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Имя автора *</label>
+                            <input type="text" class="form-control" @bind="newBook.NameAuthor" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Дата публикации</label>
+                        <input type="date" class="form-control" @bind="newBook.DatePublication"
+                               @bind:format="yyyy-MM-dd" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Библиотека *</label>
+                        <select class="form-select" @bind="newBook.LibraryId">
+                            <option value="0">Выберите библиотеку</option>
+                            @if (libraries != null)
+                            {
+                                @foreach (var library in libraries)
+                                {
+                                    <option value="@library.Id">@library.Name</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="() => ShowAddModal = false">
+                        Отмена
+                    </button>
+                    <button type="button" class="btn btn-primary" @onclick="AddBook">
+                        <i class="bi bi-save me-1"></i>Сохранить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Модальное окно редактирования -->
+@if (ShowEditModal && editingBook != null)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Редактировать книгу</h5>
+                    <button type="button" class="btn-close" @onclick="CloseEditModal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Название книги *</label>
+                        <input type="text" class="form-control" @bind="editingBook.Name" />
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Фамилия автора *</label>
+                            <input type="text" class="form-control" @bind="editingBook.LastnameAuthor" />
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Имя автора *</label>
+                            <input type="text" class="form-control" @bind="editingBook.NameAuthor" />
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Дата публикации</label>
+                        <input type="date" class="form-control" @bind="editingBook.DatePublication"
+                               @bind:format="yyyy-MM-dd" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Библиотека *</label>
+                        <select class="form-select" @bind="editingBook.LibraryId">
+                            <option value="0">Выберите библиотеку</option>
+                            @if (libraries != null)
+                            {
+                                @foreach (var library in libraries)
+                                {
+                                    <option value="@library.Id">@library.Name</option>
+                                }
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CloseEditModal">
+                        Отмена
+                    </button>
+                    <button type="button" class="btn btn-primary" @onclick="UpdateBook">
+                        <i class="bi bi-save me-1"></i>Обновить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Модальное окно подтверждения удаления -->
+@if (ShowDeleteModal && deletingBook != null)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Подтверждение удаления</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDelete"></button>
+                </div>
+                <div class="modal-body">
+                    <p>Вы уверены, что хотите удалить книгу:</p>
+                    <div class="alert alert-warning">
+                        <strong>@deletingBook.Name</strong><br />
+                        <small>Автор: @deletingBook.LastnameAuthor @deletingBook.NameAuthor</small>
+                    </div>
+                    <p class="text-danger small">Это действие нельзя отменить.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="CancelDelete">
+                        Отмена
+                    </button>
+                    <button type="button" class="btn btn-danger" @onclick="DeleteBook">
+                        <i class="bi bi-trash me-1"></i>Удалить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Book> books;
+    private List<Library> libraries;
+    private bool isLoading = false;
+    private string ErrorMessage;
+    private string SuccessMessage;
+
+    // Модальные окна
+    private bool ShowAddModal = false;
+    private bool ShowEditModal = false;
+    private bool ShowDeleteModal = false;
+
+    // Данные для форм
+    private Book newBook = new() { DatePublication = DateTime.Today };
+    private Book editingBook;
+    private Book deletingBook;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBooks();
+        await LoadLibraries();
+    }
+
+    private async Task LoadBooks()
+    {
+        isLoading = true;
+        ErrorMessage = null;
+        SuccessMessage = null;
+
+        try
+        {
+            books = await Http.GetFromJsonAsync<List<Book>>("http://localhost:5112/api/book");
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка при загрузке книг: {ex.Message}";
+            books = new List<Book>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadLibraries()
+    {
+        try
+        {
+            libraries = await Http.GetFromJsonAsync<List<Library>>("http://localhost:5112/api/library");
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка при загрузке библиотек: {ex.Message}";
+            libraries = new List<Library>();
+        }
+    }
+
+    private void OpenEditModal(Book book)
+    {
+        editingBook = new Book
+        {
+            Id = book.Id,
+            Name = book.Name,
+            NameAuthor = book.NameAuthor,
+            LastnameAuthor = book.LastnameAuthor,
+            DatePublication = book.DatePublication,
+            LibraryId = book.LibraryId
+        };
+        ShowEditModal = true;
+    }
+
+    private void CloseEditModal()
+    {
+        ShowEditModal = false;
+        editingBook = null;
+    }
+
+    private async Task UpdateBook()
+    {
+        if (string.IsNullOrWhiteSpace(editingBook.Name) ||
+            string.IsNullOrWhiteSpace(editingBook.NameAuthor) ||
+            string.IsNullOrWhiteSpace(editingBook.LastnameAuthor) ||
+            editingBook.LibraryId <= 0)
+        {
+            ErrorMessage = "Пожалуйста, заполните все обязательные поля";
+            return;
+        }
+
+        try
+        {
+            // Отправляем объект Book как JSON
+            var response = await Http.PutAsJsonAsync($"http://localhost:5112/api/book/{editingBook.Id}", editingBook);
+
+            if (response.IsSuccessStatusCode)
+            {
+                SuccessMessage = "Книга успешно обновлена!";
+                await LoadBooks();
+                CloseEditModal();
+            }
+            else
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                ErrorMessage = $"Ошибка при обновлении книги: {response.StatusCode} - {errorContent}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка: {ex.Message}";
+        }
+    }
+
+    private async Task AddBook()
+    {
+        if (string.IsNullOrWhiteSpace(newBook.Name) ||
+            string.IsNullOrWhiteSpace(newBook.NameAuthor) ||
+            string.IsNullOrWhiteSpace(newBook.LastnameAuthor) ||
+            newBook.LibraryId <= 0)
+        {
+            ErrorMessage = "Пожалуйста, заполните все обязательные поля";
+            return;
+        }
+
+        try
+        {
+            // Отправляем объект Book как JSON
+            var response = await Http.PostAsJsonAsync("http://localhost:5112/api/book", newBook);
+
+            if (response.IsSuccessStatusCode)
+            {
+                SuccessMessage = "Книга успешно добавлена!";
+                newBook = new Book() { DatePublication = DateTime.Today };
+                ShowAddModal = false;
+                await LoadBooks();
+            }
+            else
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                ErrorMessage = $"Ошибка при добавлении книги: {response.StatusCode} - {errorContent}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка: {ex.Message}";
+        }
+    }
+
+    private void ConfirmDelete(Book book)
+    {
+        deletingBook = book;
+        ShowDeleteModal = true;
+    }
+
+    private void CancelDelete()
+    {
+        ShowDeleteModal = false;
+        deletingBook = null;
+    }
+
+    private async Task DeleteBook()
+    {
+        try
+        {
+            var response = await Http.DeleteAsync($"http://localhost:5112/api/book/{deletingBook.Id}");
+
+            if (response.IsSuccessStatusCode)
+            {
+                SuccessMessage = "Книга успешно удалена!";
+                ShowDeleteModal = false;
+                deletingBook = null;
+                await LoadBooks();
+            }
+            else
+            {
+                var errorContent = await response.Content.ReadAsStringAsync();
+                ErrorMessage = $"Ошибка при удалении книги: {response.StatusCode} - {errorContent}";
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Ошибка: {ex.Message}";
+        }
+    }
+
+    public class Book
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+        public string NameAuthor { get; set; }
+        public string LastnameAuthor { get; set; }
+        public DateTime DatePublication { get; set; }
+        public int LibraryId { get; set; }
+    }
+
+    public class Library
+    {
+        public int Id { get; set; }
+        public string Name { get; set; }
+        public string Street { get; set; }
+        public int House { get; set; }
+    }
+}
